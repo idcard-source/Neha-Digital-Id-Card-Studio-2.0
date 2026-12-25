@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Neha Digital Print — ID Card Studio v2</title>
+<!-- Multi-language Google Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Poppins:wght@400;600;700&family=Roboto:wght@400;500;700&family=Montserrat:wght@400;600;700&family=Playfair+Display:wght@500;700&family=Oswald:wght@500;700&family=Merriweather:wght@400;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Serif+Devanagari:wght@400;700&family=Noto+Sans+Gujarati:wght@400;600;700&family=Baloo+2:wght@500;700&family=Mukta:wght@400;600;700&family=Hind:wght@400;600;700&display=swap" rel="stylesheet">
+<!-- Client-side Libraries -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-2: #0b1220;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #22c55e;
+    --danger: #ef4444;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: 'Inter', 'Noto Sans Devanagari', sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.4;
+  }
+  header {
+    background: var(--card-2); border-bottom: 1px solid var(--border);
+    padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: 10px;
+  }
+  header h1 { margin: 0; font-size: 1.05rem; letter-spacing: 0.3px; }
+  header .sub { color: var(--muted); font-size: 0.78rem; }
+  .badge { background: rgba(56,189,248,0.15); color: var(--accent); padding: 3px 8px; border-radius: 99px; font-size: 0.72rem; font-weight: 600; }
+  .tabs {
+    display: flex; gap: 6px; padding: 10px 16px; overflow-x: auto;
+    background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    background: transparent; border: 1px solid var(--border); color: var(--muted);
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600;
+    font-size: 0.85rem; white-space: nowrap;
+  }
+  .tab.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+  .box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  }
+  .box h2, .box h3 { margin: 0 0 10px; font-size: 0.96rem; }
+  label { display: block; font-size: 0.78rem; color: var(--muted); margin: 8px 0 4px; }
+  input, select, button, textarea {
+    font-family: inherit; font-size: 0.86rem;
+  }
+  input[type="text"], input[type="number"], input[type="password"], input[type="color"], select {
+    width: 100%; background: var(--card-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px;
+  }
+  input[type="file"] { width: 100%; color: var(--muted); font-size: 0.8rem; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  .btn {
+    background: var(--accent); color: #0f172a; border: none; border-radius: 8px;
+    padding: 9px 14px; font-weight: 700; cursor: pointer; display: inline-flex;
+    align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn.green { background: var(--accent-2); color: #052e16; }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn.danger { background: var(--danger); color: #fff; }
+  .btn.sm { padding: 5px 9px; font-size: 0.76rem; }
+  .status { font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
+  .status.ok { color: var(--accent-2); }
+  .status.err { color: var(--danger); }
+
+  /* Editor */
+  .editor-wrap { display: grid; grid-template-columns: 310px 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 900px) { .editor-wrap { grid-template-columns: 1fr; } }
+  .stage-box {
+    background: #020617; border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; display: flex; flex-direction: column; align-items: center; overflow: auto;
+  }
+  #cardStage {
+    position: relative; background: #fff; color: #000; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+    user-select: none; touch-action: none; overflow: hidden;
+  }
+  #cardStage img.bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+  .el-item {
+    position: absolute; cursor: move; border: 1px dashed transparent;
+    padding: 1px 2px; line-height: 1.15; white-space: pre-wrap; word-break: break-word;
+  }
+  .el-item.selected { border: 1px solid #0284c7; background: rgba(2,132,199,0.08); }
+  .el-photo {
+    background: rgba(148,163,184,0.3); display: flex; align-items: center;
+    justify-content: center; font-size: 10px; color: #334155; overflow: hidden;
+  }
+  .el-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .guide-line {
+    position: absolute; pointer-events: none; z-index: 999; display: none;
+  }
+  .guide-h { left: 0; right: 0; height: 1px; background: #ef4444; }
+  .guide-v { top: 0; bottom: 0; width: 1px; background: #ef4444; }
+  .coord-pill {
+    margin-top: 8px; font-size: 0.75rem; color: var(--muted);
+    background: var(--card-2); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border);
+  }
+  .field-chip {
+    display: inline-block; background: var(--card-2); border: 1px solid var(--border);
+    padding: 5px 8px; border-radius: 6px; font-size: 0.75rem; margin: 3px; cursor: pointer;
+  }
+  .field-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .sheet-preview {
+    background: #fff; color: #000; border-radius: 6px; padding: 10px; max-width: 100%;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4); display: inline-block;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+  th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+  th { background: var(--card-2); color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Neha Digital Print — ID Card Studio <span class="badge">v2.0 HD</span></h1>
+    <div class="sub">100% Browser-Based • Bulk Excel + ZIP Photos • 300 DPI Duplex PDF</div>
+  </div>
+  <div class="row" style="flex:0 0 auto;">
+    <button class="btn ghost sm" onclick="openAdminModal()">Admin Print Unlock</button>
+    <span id="adminBadge" class="badge" style="background:rgba(239,68,68,0.18);color:#fca5a5;">Client Mode</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" data-tab="upload">1. Upload Data & Designs</button>
+  <button class="tab" data-tab="editor">2. Front / Back Editor (Snap Guides)</button>
+  <button class="tab" data-tab="preview">3. Preview & QC</button>
+  <button class="tab" data-tab="print">4. Print Sheet PDF (HD)</button>
+</div>
+
+<main>
+  <!-- STEP 1: UPLOAD -->
+  <section id="tab-upload" class="panel active">
+    <div class="grid-2">
+      <div class="box">
+        <h2>Excel / CSV Data (DOB Auto-Fix)</h2>
+        <p class="status">Excel date serial numbers (like 45678) & DD/MM vs MM/DD are automatically normalized to <b>DD/MM/YYYY</b>.</p>
+        <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" />
+        <div id="excelStatus" class="status">No Excel loaded yet.</div>
+        <div style="margin-top:10px; max-height:170px; overflow:auto;" id="excelPreview"></div>
+      </div>
+
+      <div class="box">
+        <h2>Photo ZIP Folder</h2>
+        <p class="status">Name photos using your ID/GR column (e.g., <code>101.jpg</code>). Supports Student/Father/Mother/Guardian suffixes.</p>
+        <input type="file" id="zipInput" accept=".zip" />
+        <div id="zipStatus" class="status">No ZIP loaded yet.</div>
+      </div>
+
+      <div class="box">
+        <h2>Card Design Backgrounds (PNG / JPG)</h2>
+        <label>Front Side Design</label>
+        <input type="file" id="frontBgInput" accept="image/*" />
+        <label>Back Side Design (Optional)</label>
+        <input type="file" id="backBgInput" accept="image/*" />
+        <div id="bgStatus" class="status">Upload PNG/JPG exported at 300 DPI for best sharpness.</div>
+      </div>
+
+      <div class="box">
+        <h2>Card Size (Presets + Custom)</h2>
+        <label>Preset Sizes</label>
+        <select id="cardPreset" onchange="applyPreset()">
+          <option value="54,86,mm" selected>Standard Vertical ID — 54 × 86 mm</option>
+          <option value="86,54,mm">Standard Horizontal ID — 86 × 54 mm</option>
+          <option value="55,90,mm">Event Card — 55 × 90 mm</option>
+          <option value="63,88,mm">Large Badge — 63 × 88 mm</option>
+          <option value="3.5,5,in">Event Pass — 3.5 × 5 inch</option>
+          <option value="4,6,in">Jumbo Pass — 4 × 6 inch</option>
+          <option value="custom">Custom Size (Manual)</option>
+        </select>
+        <div class="row">
+          <div><label>Width</label><input type="number" id="cardW" step="0.1" value="54" onchange="updateCardSize()"></div>
+          <div><label>Height</label><input type="number" id="cardH" step="0.1" value="86" onchange="updateCardSize()"></div>
+          <div><label>Unit</label>
+            <select id="cardUnit" onchange="updateCardSize()">
+              <option value="mm" selected>mm</option>
+              <option value="in">inch</option>
+            </select>
+          </div>
+        </div>
+        <div id="cardSizeStatus" class="status ok">Card: 54.0 × 86.0 mm</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 2: EDITOR -->
+  <section id="tab-editor" class="panel">
+    <div class="editor-wrap">
+      <div class="box">
+        <div class="row" style="margin-bottom:8px;">
+          <button class="btn sm" id="btnSideFront" onclick="switchSide('front')">Front Side</button>
+          <button class="btn ghost sm" id="btnSideBack" onclick="switchSide('back')">Back Side</button>
+        </div>
+
+        <h3>Add Field</h3>
+        <div id="fieldChips"></div>
+        <div class="row" style="margin-top:6px;">
+          <button class="btn ghost sm" onclick="addElement('text','Label Text')">+ Label</button>
+          <button class="btn ghost sm" onclick="addElement('photo','PHOTO')">+ Photo</button>
+          <button class="btn ghost sm" onclick="addElement('qr','QR')">+ QR</button>
+        </div>
+
+        <hr style="border-color:var(--border);margin:12px 0;">
+        <h3>Selected Element</h3>
+        <div id="noSelMsg" class="status">Click any element on the card to align & style it.</div>
+        <div id="propPanel" style="display:none;">
+          <label>Text / Field Binding (use <code>{{Column}}</code>)</label>
+          <input type="text" id="elText" oninput="updateSelected('text', this.value)" />
+
+          <div class="row">
+            <div><label>X (mm)</label><input type="number" id="elX" step="0.2" oninput="updateSelected('x', +this.value)"></div>
+            <div><label>Y (mm)</label><input type="number" id="elY" step="0.2" oninput="updateSelected('y', +this.value)"></div>
+          </div>
+          <div class="row">
+            <div><label>W (mm)</label><input type="number" id="elW" step="0.5" oninput="updateSelected('w', +this.value)"></div>
+            <div><label>H (mm)</label><input type="number" id="elH" step="0.5" oninput="updateSelected('h', +this.value)"></div>
+          </div>
+
+          <label>Font Family (Multi-Language)</label>
+          <select id="elFont" onchange="updateSelected('font', this.value)">
+            <option value="'Inter', sans-serif">Inter (Clean Sans)</option>
+            <option value="'Poppins', sans-serif">Poppins (Modern)</option>
+            <option value="'Roboto', sans-serif">Roboto</option>
+            <option value="'Montserrat', sans-serif">Montserrat</option>
+            <option value="'Oswald', sans-serif">Oswald (Tall Bold)</option>
+            <option value="'Playfair Display', serif">Playfair Display (Serif)</option>
+            <option value="'Merriweather', serif">Merriweather (Serif)</option>
+            <option value="'Noto Sans Devanagari', sans-serif">Hindi/Marathi — Noto Sans</option>
+            <option value="'Noto Serif Devanagari', serif">Hindi/Marathi — Noto Serif</option>
+            <option value="'Mukta', sans-serif">Hindi/Marathi — Mukta</option>
+            <option value="'Hind', sans-serif">Hindi/Marathi — Hind</option>
+            <option value="'Baloo 2', sans-serif">Hindi/Marathi — Baloo 2</option>
+            <option value="'Noto Sans Gujarati', sans-serif">Gujarati — Noto Sans</option>
+          </select>
+
+          <div class="row">
+            <div><label>Size (pt)</label><input type="number" id="elSize" step="0.5" value="8" oninput="updateSelected('size', +this.value)"></div>
+            <div><label>Color</label><input type="color" id="elColor" value="#000000" oninput="updateSelected('color', this.value)"></div>
+          </div>
+          <div class="row">
+            <div><label>Align</label>
+              <select id="elAlign" onchange="updateSelected('align', this.value)">
+                <option value="left">Left</option>
+                <option value="center">Center</option>
+                <option value="right">Right</option>
+              </select>
+            </div>
+            <div><label>Weight</label>
+              <select id="elWeight" onchange="updateSelected('weight', this.value)">
+                <option value="400">Regular</option>
+                <option value="600">SemiBold</option>
+                <option value="700">Bold</option>
+              </select>
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn ghost sm" onclick="centerSelectedH()">Center X</button>
+            <button class="btn danger sm" onclick="deleteSelected()">Delete</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-box">
+        <div class="row" style="width:100%;max-width:420px;margin-bottom:8px;justify-content:space-between;">
+          <label style="margin:0;"><input type="checkbox" id="snapToggle" checked style="width:auto;"> Snap Guides On</label>
+          <span class="status" style="margin:0;">Red lines snap X/Y & centers</span>
+        </div>
+        <div id="cardStage">
+          <img id="stageBg" class="bg-img" style="display:none;" />
+          <div id="guideH" class="guide-line guide-h"></div>
+          <div id="guideV" class="guide-line guide-v"></div>
+        </div>
+        <div id="coordPill" class="coord-pill">Drag any element — exact X/Y mm shown here</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 3: PREVIEW -->
+  <section id="tab-preview" class="panel">
+    <div class="box">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:10px;">
+        <h2 style="margin:0;">Card Preview & QC</h2>
+        <div class="row" style="flex:0 0 auto;">
+          <button class="btn ghost sm" onclick="prevRecord()">◀ Prev</button>
+          <span id="recCounter" class="status" style="margin:0 8px;">0 / 0</span>
+          <button class="btn ghost sm" onclick="nextRecord()">Next ▶</button>
+        </div>
+      </div>
+      <div class="grid-2" style="align-items:start;">
+        <div style="text-align:center;">
+          <div class="status">Front Preview (Watermarked in Client Mode)</div>
+          <canvas id="previewFront" style="max-width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;"></canvas>
+        </div>
+        <div style="text-align:center;">
+          <div class="status">Back Preview</div>
+          <canvas id="previewBack" style="max-width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 4: PRINT SHEET -->
+  <section id="tab-print" class="panel">
+    <div class="grid-2">
+      <div class="box">
+        <h2>Sheet Imposition Settings</h2>
+        <label>Sheet Size</label>
+        <select id="sheetPreset" onchange="updateImpositionPreview()">
+          <option value="210,297" selected>A4 (210 × 297 mm)</option>
+          <option value="304.8,457.2">12 × 18 inch (304.8 × 457.2 mm)</option>
+          <option value="330.2,482.6">13 × 19 inch (330.2 × 482.6 mm)</option>
+          <option value="315,440">SRA3 (315 × 440 mm)</option>
+        </select>
+
+        <div class="row">
+          <div><label>Printer Border Margin (mm)</label><input type="number" id="printerMargin" value="3" step="0.5" min="0" onchange="updateImpositionPreview()"></div>
+          <div><label>Gap Between Cards (mm)</label><input type="number" id="cardGap" value="0" step="0.5" min="0" onchange="updateImpositionPreview()"></div>
+        </div>
+
+        <label>4-Side Manual Bleed</label>
+        <div class="row">
+          <div><label>Unit</label>
+            <select id="bleedUnit" onchange="updateImpositionPreview()">
+              <option value="mm" selected>mm</option>
+              <option value="in">inch</option>
+            </select>
+          </div>
+          <div><label>Top</label><input type="number" id="bleedTop" value="0" step="0.5" min="0" onchange="updateImpositionPreview()"></div>
+          <div><label>Right</label><input type="number" id="bleedRight" value="0" step="0.5" min="0" onchange="updateImpositionPreview()"></div>
+          <div><label>Bottom</label><input type="number" id="bleedBottom" value="0" step="0.5" min="0" onchange="updateImpositionPreview()"></div>
+          <div><label>Left</label><input type="number" id="bleedLeft" value="0" step="0.5" min="0" onchange="updateImpositionPreview()"></div>
+        </div>
+
+        <div class="row" style="margin-top:8px;">
+          <label style="margin:0;"><input type="checkbox" id="autoOrient" checked style="width:auto;" onchange="updateImpositionPreview()"> Auto Orientation (Max Cards)</label>
+          <label style="margin:0;"><input type="checkbox" id="showCropMarks" checked style="width:auto;" onchange="updateImpositionPreview()"> Outside Crop Marks</label>
+        </div>
+
+        <div id="impSummary" class="status ok" style="margin-top:10px;font-weight:600;"></div>
+
+        <div style="margin-top:14px;" class="row">
+          <button class="btn green" onclick="exportPDF(false)">Export Front HD PDF (300 DPI)</button>
+          <button class="btn" onclick="exportPDF(true)">Export Duplex Mirrored PDF</button>
+        </div>
+        <div id="exportStatus" class="status">Admin PIN 251226 removes watermark for final production print.</div>
+      </div>
+
+      <div class="box" style="text-align:center;">
+        <h2>Live Sheet Layout Preview</h2>
+        <canvas id="sheetCanvas" style="max-width:100%;background:#fff;border-radius:6px;border:1px solid var(--border);"></canvas>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Admin PIN Modal -->
+<div id="adminModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;z-index:2000;">
+  <div class="box" style="width:300px;text-align:center;">
+    <h3>Admin Unlock</h3>
+    <p class="status">Enter Admin PIN to disable preview watermark.</p>
+    <input type="password" id="adminPinInput" placeholder="Enter PIN" style="text-align:center;font-size:1.1rem;letter-spacing:4px;" />
+    <div id="adminPinErr" class="status err"></div>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn ghost" onclick="closeAdminModal()">Cancel</button>
+      <button class="btn green" onclick="checkAdminPin()">Unlock</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ADMIN_PIN = '251226';
+let isAdmin = false;
+let currentSide = 'front';
+let currentRecordIdx = 0;
+let cardWmm = 54, cardHmm = 86;
+let records = [];
+let columns = ['Name', 'Class', 'DOB', 'Roll', 'ID'];
+let photos = {};
+let bgImages = { front: null, back: null };
+let elements = {
+  front: [
+    { id: 'e1', type: 'photo', text: 'PHOTO', x: 17, y: 14, w: 20, h: 24, font: "'Inter', sans-serif", size: 7, color: '#000000', align: 'center', weight: '600' },
+    { id: 'e2', type: 'text', text: '{{Name}}', x: 5, y: 43, w: 44, h: 6, font: "'Poppins', sans-serif", size: 9, color: '#0f172a', align: 'center', weight: '700' },
+    { id: 'e3', type: 'text', text: 'DOB: {{DOB}}', x: 5, y: 52, w: 44, h: 5, font: "'Inter', sans-serif", size: 7.5, color: '#1e293b', align: 'center', weight: '600' }
+  ],
+  back: [
+    { id: 'b1', type: 'qr', text: '{{ID}}', x: 17, y: 30, w: 20, h: 20, font: "'Inter', sans-serif", size: 7, color: '#000000', align: 'center', weight: '400' }
+  ]
+};
+let selectedId = null;
+const MM_TO_PX_STAGE = 4.2; // editor display scale
+
+// Tabs
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'editor') renderStage();
+    if (btn.dataset.tab === 'preview') renderPreviews();
+    if (btn.dataset.tab === 'print') updateImpositionPreview();
+  });
+});
+
+// Admin modal
+function openAdminModal() { document.getElementById('adminModal').style.display = 'flex'; document.getElementById('adminPinInput').value = ''; document.getElementById('adminPinErr').textContent = ''; }
+function closeAdminModal() { document.getElementById('adminModal').style.display = 'none'; }
+function checkAdminPin() {
+  if (document.getElementById('adminPinInput').value.trim() === ADMIN_PIN) {
+    isAdmin = true;
+    const b = document.getElementById('adminBadge');
+    b.textContent = 'Admin Unlocked';
+    b.style.background = 'rgba(34,197,94,0.2)';
+    b.style.color = '#86efac';
+    closeAdminModal();
+    renderPreviews();
+  } else {
+    document.getElementById('adminPinErr').textContent = 'Wrong PIN!';
+  }
+}
+
+// ---------- FIX #3: EXCEL DOB PARSER (DD/MM/YYYY, NO TIMEZONE SHIFT) ----------
+function pad2(n) { return String(n).padStart(2, '0'); }
+function formatExcelCell(val, headerName) {
+  if (val === null || val === undefined) return '';
+  const isDateCol = /dob|birth|date/i.test(headerName || '');
+  // Excel numeric serial date
+  if (typeof val === 'number' && isDateCol && val > 1 && val < 100000) {
+    const d = XLSX.SSF.parse_date_code(val);
+    if (d) return `${pad2(d.d)}/${pad2(d.m)}/${d.y}`;
+  }
+  // JS Date object (timezone-safe local components)
+  if (val instanceof Date && !isNaN(val)) {
+    return `${pad2(val.getDate())}/${pad2(val.getMonth()+1)}/${val.getFullYear()}`;
+  }
+  const s = String(val).trim();
+  if (isDateCol) {
+    // Handle YYYY-MM-DD or YYYY/MM/DD
+    let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (m) return `${pad2(m[3])}/${pad2(m[2])}/${m[1]}`;
+    // Handle DD-MM-YYYY or DD/MM/YYYY
+    m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (m) return `${pad2(m[1])}/${pad2(m[2])}/${m[3]}`;
+  }
+  return s;
+}
+
+document.getElementById('excelInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const raw = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+  if (!raw.length) return;
+  columns = raw[0].map(c => String(c).trim()).filter(Boolean);
+  records = raw.slice(1).filter(r => r.some(x => String(x).trim() !== '')).map(r => {
+    const obj = {};
+    columns.forEach((col, i) => { obj[col] = formatExcelCell(r[i], col); });
+    return obj;
+  });
+  currentRecordIdx = 0;
+  document.getElementById('excelStatus').className = 'status ok';
+  document.getElementById('excelStatus').textContent = `Loaded ${records.length} records, ${columns.length} columns (DOB auto-normalized to DD/MM/YYYY).`;
+  renderFieldChips();
+  renderExcelTable();
+});
+
+function renderExcelTable() {
+  if (!records.length) return;
+  const head = '<tr>' + columns.map(c => `<th>${c}</th>`).join('') + '</tr>';
+  const body = records.slice(0, 5).map(r => '<tr>' + columns.map(c => `<td>${r[c] ?? ''}</td>`).join('') + '</tr>').join('');
+  document.getElementById('excelPreview').innerHTML = `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
+}
+
+// Photo ZIP
+document.getElementById('zipInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const zip = await JSZip.loadAsync(file);
+  let count = 0;
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (entry.dir || !/\.(jpe?g|png|webp)$/i.test(name)) continue;
+    const base = name.split('/').pop().replace(/\.(jpe?g|png|webp)$/i, '').trim().toLowerCase();
+    const blob = await entry.async('blob');
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.src = url;
+    await new Promise(res => { img.onload = res; img.onerror = res; });
+    photos[base] = img;
+    count++;
+  }
+  document.getElementById('zipStatus').className = 'status ok';
+  document.getElementById('zipStatus').textContent = `Loaded ${count} photos from ZIP.`;
+});
+
+// Backgrounds
+function bindBg(inputId, side) {
+  document.getElementById(inputId).addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { bgImages[side] = img; renderStage(); renderPreviews(); };
+    img.src = url;
+  });
+}
+bindBg('frontBgInput', 'front');
+bindBg('backBgInput', 'back');
+
+// ---------- FIX #7: CUSTOM CARD SIZES ----------
+function applyPreset() {
+  const v = document.getElementById('cardPreset').value;
+  if (v === 'custom') return;
+  const [w, h, u] = v.split(',');
+  document.getElementById('cardW').value = w;
+  document.getElementById('cardH').value = h;
+  document.getElementById('cardUnit').value = u;
+  updateCardSize();
+}
+function updateCardSize() {
+  const w = parseFloat(document.getElementById('cardW').value) || 54;
+  const h = parseFloat(document.getElementById('cardH').value) || 86;
+  const u = document.getElementById('cardUnit').value;
+  cardWmm = u === 'in' ? w * 25.4 : w;
+  cardHmm = u === 'in' ? h * 25.4 : h;
+  document.getElementById('cardSizeStatus').textContent = `Card: ${cardWmm.toFixed(1)} × ${cardHmm.toFixed(1)} mm`;
+  renderStage();
+  updateImpositionPreview();
+}
+
+// ---------- FIX #6: EDITOR WITH MAGNETIC SNAP ALIGNMENT GUIDES ----------
+function renderFieldChips() {
+  const box = document.getElementById('fieldChips');
+  box.innerHTML = columns.map(c => `<span class="field-chip" onclick="addElement('text','{{${c}}}')">+ ${c}</span>`).join('');
+}
+renderFieldChips();
+
+function switchSide(side) {
+  currentSide = side;
+  selectedId = null;
+  document.getElementById('btnSideFront').className = side === 'front' ? 'btn sm' : 'btn ghost sm';
+  document.getElementById('btnSideBack').className = side === 'back' ? 'btn sm' : 'btn ghost sm';
+  renderStage();
+}
+
+function addElement(type, text) {
+  const id = 'el_' + Date.now() + Math.floor(Math.random()*99);
+  elements[currentSide].push({
+    id, type, text,
+    x: 10, y: 10, w: type === 'text' ? 30 : 18, h: type === 'text' ? 6 : 20,
+    font: "'Inter', sans-serif", size: 8, color: '#000000', align: 'left', weight: '600'
+  });
+  selectedId = id;
+  renderStage();
+}
+
+function renderStage() {
+  const stage = document.getElementById('cardStage');
+  stage.style.width = (cardWmm * MM_TO_PX_STAGE) + 'px';
+  stage.style.height = (cardHmm * MM_TO_PX_STAGE) + 'px';
+  const bg = document.getElementById('stageBg');
+  if (bgImages[currentSide]) { bg.src = bgImages[currentSide].src; bg.style.display = 'block'; }
+  else { bg.style.display = 'none'; }
+
+  stage.querySelectorAll('.el-item').forEach(n => n.remove());
+  elements[currentSide].forEach(el => {
+    const div = document.createElement('div');
+    div.className = 'el-item' + (el.type !== 'text' ? ' el-photo' : '') + (el.id === selectedId ? ' selected' : '');
+    div.style.left = (el.x * MM_TO_PX_STAGE) + 'px';
+    div.style.top = (el.y * MM_TO_PX_STAGE) + 'px';
+    div.style.width = (el.w * MM_TO_PX_STAGE) + 'px';
+    div.style.height = (el.h * MM_TO_PX_STAGE) + 'px';
+    div.style.fontFamily = el.font;
+    div.style.fontSize = (el.size * 1.4) + 'px';
+    div.style.color = el.color;
+    div.style.textAlign = el.align;
+    div.style.fontWeight = el.weight;
+    div.textContent = el.type === 'qr' ? 'QR' : (el.type === 'photo' ? 'PHOTO' : el.text);
+    div.onpointerdown = (ev) => startDrag(ev, el, div);
+    stage.appendChild(div);
+  });
+  syncPropPanel();
+}
+
+function syncPropPanel() {
+  const el = elements[currentSide].find(e => e.id === selectedId);
+  if (!el) {
+    document.getElementById('noSelMsg').style.display = 'block';
+    document.getElementById('propPanel').style.display = 'none';
+    return;
+  }
+  document.getElementById('noSelMsg').style.display = 'none';
+  document.getElementById('propPanel').style.display = 'block';
+  document.getElementById('elText').value = el.text;
+  document.getElementById('elX').value = el.x.toFixed(1);
+  document.getElementById('elY').value = el.y.toFixed(1);
+  document.getElementById('elW').value = el.w.toFixed(1);
+  document.getElementById('elH').value = el.h.toFixed(1);
+  document.getElementById('elFont').value = el.font;
+  document.getElementById('elSize').value = el.size;
+  document.getElementById('elColor').value = el.color;
+  document.getElementById('elAlign').value = el.align;
+  document.getElementById('elWeight').value = el.weight;
+}
+
+function updateSelected(key, val) {
+  const el = elements[currentSide].find(e => e.id === selectedId);
+  if (!el) return;
+  el[key] = val;
+  renderStage();
+}
+function centerSelectedH() {
+  const el = elements[currentSide].find(e => e.id === selectedId);
+  if (!el) return;
+  el.x = (cardWmm - el.w) / 2;
+  renderStage();
+}
+function deleteSelected() {
+  elements[currentSide] = elements[currentSide].filter(e => e.id !== selectedId);
+  selectedId = null;
+  renderStage();
+}
+
+function startDrag(ev, el, div) {
+  ev.preventDefault();
+  selectedId = el.id;
+  syncPropPanel();
+  const stage = document.getElementById('cardStage');
+  stage.querySelectorAll('.el-item').forEach(n => n.classList.remove('selected'));
+  div.classList.add('selected');
+
+  const startX = ev.clientX, startY = ev.clientY;
+  const origX = el.x, origY = el.y;
+  const guideH = document.getElementById('guideH');
+  const guideV = document.getElementById('guideV');
+  const useSnap = document.getElementById('snapToggle').checked;
+  const SNAP_MM = 1.2;
+
+  const onMove = (m) => {
+    let nx = origX + (m.clientX - startX) / MM_TO_PX_STAGE;
+    let ny = origY + (m.clientY - startY) / MM_TO_PX_STAGE;
+    let snapY = null, snapX = null;
+
+    if (useSnap) {
+      // Snap to card center
+      if (Math.abs((nx + el.w/2) - cardWmm/2) < SNAP_MM) { nx = cardWmm/2 - el.w/2; snapX = cardWmm/2; }
+      if (Math.abs((ny + el.h/2) - cardHmm/2) < SNAP_MM) { ny = cardHmm/2 - el.h/2; snapY = cardHmm/2; }
+      // Snap to other elements (top/bottom/left/right/center)
+      elements[currentSide].forEach(other => {
+        if (other.id === el.id) return;
+        if (Math.abs(ny - other.y) < SNAP_MM) { ny = other.y; snapY = other.y; }
+        if (Math.abs(nx - other.x) < SNAP_MM) { nx = other.x; snapX = other.x; }
+        if (Math.abs((ny + el.h/2) - (other.y + other.h/2)) < SNAP_MM) {
+          ny = (other.y + other.h/2) - el.h/2; snapY = other.y + other.h/2;
+        }
+      });
+    }
+
+    el.x = nx; el.y = ny;
+    div.style.left = (el.x * MM_TO_PX_STAGE) + 'px';
+    div.style.top = (el.y * MM_TO_PX_STAGE) + 'px';
+
+    if (snapY !== null) { guideH.style.top = (snapY * MM_TO_PX_STAGE) + 'px'; guideH.style.display = 'block'; }
+    else guideH.style.display = 'none';
+    if (snapX !== null) { guideV.style.left = (snapX * MM_TO_PX_STAGE) + 'px'; guideV.style.display = 'block'; }
+    else guideV.style.display = 'none';
+
+    document.getElementById('coordPill').textContent = `X: ${el.x.toFixed(1)} mm | Y: ${el.y.toFixed(1)} mm`;
+    document.getElementById('elX').value = el.x.toFixed(1);
+    document.getElementById('elY').value = el.y.toFixed(1);
+  };
+  const onUp = () => {
+    guideH.style.display = 'none';
+    guideV.style.display = 'none';
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+}
+
+// ---------- HIGH-RES CARD RENDERER (300 DPI) ----------
+function resolveText(tpl, rec) {
+  return String(tpl || '').replace(/\{\{([^}]+)\}\}/g, (_, k) => {
+    const key = k.trim();
+    return rec && rec[key] !== undefined ? rec[key] : `{{${key}}}`;
+  });
+}
+
+function drawCardToCanvas(canvas, side, rec, dpi = 300, watermark = false) {
+  const pxPerMm = dpi / 25.4;
+  canvas.width = Math.round(cardWmm * pxPerMm);
+  canvas.height = Math.round(cardHmm * pxPerMm);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (bgImages[side]) {
+    ctx.drawImage(bgImages[side], 0, 0, canvas.width, canvas.height);
+  }
+
+  elements[side].forEach(el => {
+    const x = el.x * pxPerMm, y = el.y * pxPerMm;
+    const w = el.w * pxPerMm, h = el.h * pxPerMm;
+    if (el.type === 'photo') {
+      const idVal = rec ? String(rec[columns.find(c => /id|gr|roll|code/i.test(c)) || columns[0]] || '').trim().toLowerCase() : '';
+      const img = photos[idVal];
+      if (img) {
+        // Cover crop
+        const r = Math.max(w / img.width, h / img.height);
+        const nw = img.width * r, nh = img.height * r;
+        ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+        ctx.drawImage(img, x + (w - nw)/2, y + (h - nh)/2, nw, nh);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#e2e8f0'; ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#475569'; ctx.font = `600 ${Math.max(10, Math.round(h*0.18))}px Inter`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('PHOTO', x + w/2, y + h/2);
+      }
+    } else if (el.type === 'qr') {
+      const val = resolveText(el.text, rec) || 'NEHA-ID';
+      const qr = qrcode(0, 'M'); qr.addData(val); qr.make();
+      const count = qr.getModuleCount();
+      const cell = Math.min(w, h) / count;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < count; r++)
+        for (let c = 0; c < count; c++)
+          if (qr.isDark(r, c)) ctx.fillRect(x + c*cell, y + r*cell, cell+0.3, cell+0.3);
+    } else {
+      const txt = resolveText(el.text, rec);
+      const fontPx = el.size * (dpi / 72);
+      ctx.font = `${el.weight} ${fontPx}px ${el.font}`;
+      ctx.fillStyle = el.color;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = el.align;
+      const tx = el.align === 'center' ? x + w/2 : (el.align === 'right' ? x + w : x);
+      ctx.fillText(txt, tx, y, w);
+    }
+  });
+
+  if (watermark) {
+    ctx.save();
+    ctx.translate(canvas.width/2, canvas.height/2);
+    ctx.rotate(-Math.PI/5);
+    ctx.fillStyle = 'rgba(220,38,38,0.22)';
+    ctx.font = `800 ${Math.round(canvas.width*0.11)}px Inter`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('PREVIEW ONLY', 0, 0);
+    ctx.restore();
+  }
+}
+
+function renderPreviews() {
+  const rec = records[currentRecordIdx] || null;
+  document.getElementById('recCounter').textContent = records.length ? `${currentRecordIdx+1} / ${records.length}` : 'Sample';
+  drawCardToCanvas(document.getElementById('previewFront'), 'front', rec, 150, !isAdmin);
+  drawCardToCanvas(document.getElementById('previewBack'), 'back', rec, 150, !isAdmin);
+}
+function prevRecord() { if (currentRecordIdx > 0) { currentRecordIdx--; renderPreviews(); } }
+function nextRecord() { if (currentRecordIdx < records.length - 1) { currentRecordIdx++; renderPreviews(); } }
+
+// ---------- FIX #1, #2, #4, #8: IMPOSITION (A4 10-UP, 4-SIDE BLEED, AUTO ORIENTATION, OUTSIDE CROP MARKS) ----------
+function getBleedMm() {
+  const f = document.getElementById('bleedUnit').value === 'in' ? 25.4 : 1;
+  return {
+    t: (parseFloat(document.getElementById('bleedTop').value) || 0) * f,
+    r: (parseFloat(document.getElementById('bleedRight').value) || 0) * f,
+    b: (parseFloat(document.getElementById('bleedBottom').value) || 0) * f,
+    l: (parseFloat(document.getElementById('bleedLeft').value) || 0) * f,
+  };
+}
+
+function computeImposition() {
+  const [sw, sh] = document.getElementById('sheetPreset').value.split(',').map(Number);
+  const margin = parseFloat(document.getElementById('printerMargin').value) || 0;
+  const gap = parseFloat(document.getElementById('cardGap').value) || 0;
+  const bleed = getBleedMm();
+  const autoOrient = document.getElementById('autoOrient').checked;
+
+  const cellW = cardWmm + bleed.l + bleed.r;
+  const cellH = cardHmm + bleed.t + bleed.b;
+
+  function calc(pw, ph) {
+    const usableW = pw - margin * 2;
+    const usableH = ph - margin * 2;
+    const cols = Math.max(0, Math.floor((usableW + gap) / (cellW + gap)));
+    const rows = Math.max(0, Math.floor((usableH + gap) / (cellH + gap)));
+    return { pw, ph, cols, rows, total: cols * rows };
+  }
+
+  const p = calc(sw, sh);
+  const l = calc(sh, sw);
+  const best = (autoOrient && l.total > p.total) ? l : p;
+
+  const gridW = best.cols * cellW + Math.max(0, best.cols - 1) * gap;
+  const gridH = best.rows * cellH + Math.max(0, best.rows - 1) * gap;
+  const startX = (best.pw - gridW) / 2;
+  const startY = (best.ph - gridH) / 2;
+
+  return { ...best, cellW, cellH, bleed, gap, margin, startX, startY };
+}
+
+function updateImpositionPreview() {
+  const imp = computeImposition();
+  const orient = imp.pw > imp.ph ? 'Landscape' : 'Portrait';
+  document.getElementById('impSummary').textContent =
+    `${orient} Sheet (${imp.pw.toFixed(1)}×${imp.ph.toFixed(1)} mm) • ${imp.cols} × ${imp.rows} = ${imp.total} cards/sheet`;
+
+  const c = document.getElementById('sheetCanvas');
+  const scale = 2.0;
+  c.width = Math.round(imp.pw * scale);
+  c.height = Math.round(imp.ph * scale);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+
+  // Printer border
+  ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([4,4]);
+  ctx.strokeRect(imp.margin*scale, imp.margin*scale, (imp.pw-2*imp.margin)*scale, (imp.ph-2*imp.margin)*scale);
+  ctx.setLineDash([]);
+
+  const showCrop = document.getElementById('showCropMarks').checked;
+  for (let r = 0; r < imp.rows; r++) {
+    for (let col = 0; col < imp.cols; col++) {
+      const cx = imp.startX + col * (imp.cellW + imp.gap);
+      const cy = imp.startY + r * (imp.cellH + imp.gap);
+      const tx = cx + imp.bleed.l;
+      const ty = cy + imp.bleed.t;
+      // Bleed box
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(cx*scale, cy*scale, imp.cellW*scale, imp.cellH*scale);
+      // Trim card box
+      ctx.fillStyle = '#bae6fd'; ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 1;
+      ctx.fillRect(tx*scale, ty*scale, cardWmm*scale, cardHmm*scale);
+      ctx.strokeRect(tx*scale, ty*scale, cardWmm*scale, cardHmm*scale);
+
+      // Outside crop marks (STRICTLY OUTSIDE bleed box)
+      if (showCrop) {
+        const mLen = 2.5 * scale, off = 0.6 * scale;
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 0.8;
+        const left = cx*scale, right = (cx+imp.cellW)*scale;
+        const top = cy*scale, bottom = (cy+imp.cellH)*scale;
+        // TL
+        ctx.beginPath(); ctx.moveTo(left-off-mLen, ty*scale); ctx.lineTo(left-off, ty*scale); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(tx*scale, top-off-mLen); ctx.lineTo(tx*scale, top-off); ctx.stroke();
+        // TR
+        ctx.beginPath(); ctx.moveTo(right+off, ty*scale); ctx.lineTo(right+off+mLen, ty*scale); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo((tx+cardWmm)*scale, top-off-mLen); ctx.lineTo((tx+cardWmm)*scale, top-off); ctx.stroke();
+        // BL
+        ctx.beginPath(); ctx.moveTo(left-off-mLen, (ty+cardHmm)*scale); ctx.lineTo(left-off, (ty+cardHmm)*scale); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(tx*scale, bottom+off); ctx.lineTo(tx*scale, bottom+off+mLen); ctx.stroke();
+        // BR
+        ctx.beginPath(); ctx.moveTo(right+off, (ty+cardHmm)*scale); ctx.lineTo(right+off+mLen, (ty+cardHmm)*scale); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo((tx+cardWmm)*scale, bottom+off); ctx.lineTo((tx+cardWmm)*scale, bottom+off+mLen); ctx.stroke();
+      }
+    }
+  }
+}
+
+// ---------- FIX #5: HIGH RESOLUTION 300 DPI PDF EXPORT ----------
+async function exportPDF(duplex) {
+  const statusEl = document.getElementById('exportStatus');
+  statusEl.textContent = 'Generating 300 DPI HD PDF... please wait.';
+  const imp = computeImposition();
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({
+    orientation: imp.pw > imp.ph ? 'l' : 'p',
+    unit: 'mm',
+    format: [imp.pw, imp.ph],
+    compress: true
+  });
+
+  const dataList = records.length ? records : [null];
+  const perSheet = imp.total;
+  const showCrop = document.getElementById('showCropMarks').checked;
+  const tmpCanvas = document.createElement('canvas');
+
+  function drawMarks(x, y, w, h, bleed) {
+    const off = 0.8, len = 3.0;
+    doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.15);
+    const tx = x + bleed.l, ty = y + bleed.t;
+    const tr = tx + cardWmm, tb = ty + cardHmm;
+    const bx = x, by = y, br = x + w, bb = y + h;
+    // Strictly outside the bleed boundary
+    doc.line(bx - off - len, ty, bx - off, ty);
+    doc.line(tx, by - off - len, tx, by - off);
+    doc.line(br + off, ty, br + off + len, ty);
+    doc.line(tr, by - off - len, tr, by - off);
+    doc.line(bx - off - len, tb, bx - off, tb);
+    doc.line(tx, bb + off, tx, bb + off + len);
+    doc.line(br + off, tb, br + off + len, tb);
+    doc.line(tr, bb + off, tr, bb + off + len);
+  }
+
+  for (let start = 0; start < dataList.length; start += perSheet) {
+    if (start > 0) doc.addPage([imp.pw, imp.ph], imp.pw > imp.ph ? 'l' : 'p');
+    const batch = dataList.slice(start, start + perSheet);
+
+    // Front side
+    batch.forEach((rec, i) => {
+      const r = Math.floor(i / imp.cols);
+      const c = i % imp.cols;
+      const cx = imp.startX + c * (imp.cellW + imp.gap);
+      const cy = imp.startY + r * (imp.cellH + imp.gap);
+      drawCardToCanvas(tmpCanvas, 'front', rec, 300, !isAdmin);
+      const imgData = tmpCanvas.toDataURL('image/jpeg', 0.96);
+      doc.addImage(imgData, 'JPEG', cx + imp.bleed.l, cy + imp.bleed.t, cardWmm, cardHmm);
+      if (showCrop) drawMarks(cx, cy, imp.cellW, imp.cellH, imp.bleed);
+    });
+
+    // Back side (horizontally mirrored columns for duplex alignment)
+    if (duplex) {
+      doc.addPage([imp.pw, imp.ph], imp.pw > imp.ph ? 'l' : 'p');
+      batch.forEach((rec, i) => {
+        const r = Math.floor(i / imp.cols);
+        const c = imp.cols - 1 - (i % imp.cols);
+        const cx = imp.startX + c * (imp.cellW + imp.gap);
+        const cy = imp.startY + r * (imp.cellH + imp.gap);
+        drawCardToCanvas(tmpCanvas, 'back', rec, 300, !isAdmin);
+        const imgData = tmpCanvas.toDataURL('image/jpeg', 0.96);
+        doc.addImage(imgData, 'JPEG', cx + imp.bleed.l, cy + imp.bleed.t, cardWmm, cardHmm);
+        if (showCrop) drawMarks(cx, cy, imp.cellW, imp.cellH, imp.bleed);
+      });
+    }
+  }
+
+  doc.save(`Neha_ID_Cards_${duplex ? 'Duplex' : 'Front'}_300DPI.pdf`);
+  statusEl.className = 'status ok';
+  statusEl.textContent = '300 DPI HD PDF downloaded!';
+}
+
+renderStage();
+updateImpositionPreview();
+</script>
+</body>
+</html>
